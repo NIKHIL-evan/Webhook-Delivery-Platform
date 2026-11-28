@@ -5,6 +5,7 @@ import hashlib
 import hmac
 import random
 import sys
+import os
 import time
 import uuid
 from datetime import UTC, datetime
@@ -16,6 +17,17 @@ import uvloop
 
 from app.core.local_metrics import add, flush_forever, incr, observe_max
 from app.core.redis_client import redis_client
+
+from prometheus_client import start_http_server
+from app.core.metrics import (
+    WEBHOOK_DELIVERIES_TOTAL,
+    WEBHOOK_DELIVERY_DURATION_SECONDS,
+    WEBHOOK_DLQ_TOTAL,
+    WORKER_IN_FLIGHT_REQUESTS,
+    WORKER_OPEN_CIRCUIT_BREAKERS,
+    WORKER_RESULTS_QUEUE_DEPTH,
+)
+
 
 structlog.configure(
     processors=[
@@ -45,6 +57,7 @@ async def results_batcher_loop(results_queue: asyncio.Queue[dict]):
     """Consumes delivery results and batches them into a single Redis pipeline trip."""
     base_logger.info("starting_results_batcher")
     while True:
+        WORKER_RESULTS_QUEUE_DEPTH.set(results_queue.qsize())
         batch = []
         item = await results_queue.get()
         batch.append(item)
@@ -83,6 +96,8 @@ async def results_batcher_loop(results_queue: asyncio.Queue[dict]):
                             # MAX_ATTEMPTS reached. Send to Dead-Letter Queue.
                             data["fields"]["final_failure_reason"] = f"exhausted_{MAX_ATTEMPTS}_attempts"
                             pipe.xadd("webhook_dlq", data["fields"])
+                            WEBHOOK_DLQ_TOTAL.labels(reason="exhausted_attempts").inc()
+
                 
                 for stream, msg_ids in acks_by_stream.items():
                     if msg_ids:
@@ -165,7 +180,12 @@ async def worker_loop(worker_name: str):
                     active_worker_count = max(1, results[2])
                     local_endpoint_cap = max(1, GLOBAL_ENDPOINT_CAP // active_worker_count)
                     last_heartbeat = now
-
+                    
+                    active_breakers = sum(
+                        1 for expiry in local_circuit_breakers.values() if expiry > time.time()
+                    )
+                    WORKER_OPEN_CIRCUIT_BREAKERS.set(active_breakers)
+                    
                     base_logger.info(
                         "cluster_sync", 
                         worker=worker_name,
@@ -261,42 +281,52 @@ async def process_message(message_id: str, fields: dict, stream_name: str, http_
             # Circuit breaker is active; skip the request
             status_str = "failed"
             resp_code = 503  # Service Unavailable
+            WEBHOOK_DELIVERIES_TOTAL.labels(status="breaker_open").inc()
             base_logger.debug("circuit_breaker_tripped", endpoint_id=endpoint_id)
 
         else:
+            WORKER_IN_FLIGHT_REQUESTS.inc()
+            start_time = time.perf_counter()
             try:
                 async with http_client.post(destination_url, data=payload_bytes, headers=custom_headers) as resp:
                     resp_code = resp.status
                     if resp.status < 300:
                         status_str = "success"
+                        WEBHOOK_DELIVERIES_TOTAL.labels(status="2xx").inc()
 
                     elif 400 <= resp.status < 500 and resp.status != 429:
                         # FAST-FAIL: 400, 401, 403, 404, etc.
                         status_str = "failed"
                         attempt_count = MAX_ATTEMPTS  # Forces it straight to the DLQ
+                        WEBHOOK_DELIVERIES_TOTAL.labels(status="4xx").inc()
                         base_logger.info("fatal_4xx_fast_fail", endpoint_id=endpoint_id, status=resp.status)
                     
                     elif resp.status == 429:
                         # RATE LIMIT: Check for Retry-After header
                         status_str = "failed"
+                        WEBHOOK_DELIVERIES_TOTAL.labels(status="429").inc()
                         retry_after = resp.headers.get("Retry-After")
                         if retry_after:
                             try:
-                                # Convert seconds to ms. (If they send an HTTP Date string instead, 
-                                # this fails safely to the except block and defaults to exponential math).
                                 server_requested_delay_ms = int(retry_after) * 1000
                             except ValueError:
                                 pass
                                 
                     elif resp.status >= 500:
                         # SERVER ERROR: Trip the breaker
+                        WEBHOOK_DELIVERIES_TOTAL.labels(status="5xx").inc()
                         local_circuit_breakers[endpoint_id] = current_time + CIRCUIT_BREAKER_PENALTY_S
 
             except (TimeoutError, aiohttp.ClientError) as e:
                 status_str = "failed"
+                WEBHOOK_DELIVERIES_TOTAL.labels(status="timeout").inc()
                 local_circuit_breakers[endpoint_id] = current_time + CIRCUIT_BREAKER_PENALTY_S
                 base_logger.warning("endpoint_offline_breaker_opened", endpoint_id=endpoint_id, error=str(e))
-        
+            
+            finally:
+                WEBHOOK_DELIVERY_DURATION_SECONDS.observe(time.perf_counter() - start_time)
+                WORKER_IN_FLIGHT_REQUESTS.dec()
+
         # --- EXPONENTIAL BACKOFF LOGIC ---
         needs_retry = False
         retry_delay_ms = 0
@@ -334,6 +364,8 @@ async def process_message(message_id: str, fields: dict, stream_name: str, http_
 async def main():
     worker_name = sys.argv[1] if len(sys.argv) > 1 else f"delivery-{uuid.uuid4().hex[:6]}"
     loop_task = asyncio.create_task(worker_loop(worker_name))
+    metrics_port = int(os.getenv("METRICS_PORT", "9100"))
+    start_http_server(metrics_port)
     try:
         await loop_task
     except asyncio.CancelledError:

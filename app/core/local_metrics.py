@@ -1,9 +1,12 @@
+import collections
 from app.core.redis_client import redis_client
 import structlog, asyncio
 
 base_logger = structlog.get_logger()
 
-_counts, _totals, _maxes = {},{},{}
+_counts: dict[str, int] = collections.defaultdict(int)
+_totals: dict[str, float] = collections.defaultdict(float)
+_maxes: dict[str, float] = collections.defaultdict(float)
 
 def incr(name, amount=1):
     _counts[name] = _counts.get(name, 0) + amount

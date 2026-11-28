@@ -14,6 +14,7 @@ dependencies = [
     "httpx>=0.28.1",
     "locust>=2.46.5",
     "orjson>=3.13.0",
+    "prometheus-client>=0.26.0",
     "psycopg2-binary>=2.9.13",
     "pydantic>=2.13.5",
     "python-dotenv>=1.2.3",
@@ -22,4 +23,9 @@ dependencies = [
     "structlog>=26.1.0",
     "uvicorn>=0.53.0",
     "uvloop>=0.23.0",
+]
+
+[dependency-groups]
+dev = [
+    "mypy>=2.4.1",
 ]

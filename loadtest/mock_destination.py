@@ -7,6 +7,7 @@ import os
 import random
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from typing import Optional
 
@@ -127,3 +128,25 @@ async def reset_stats():
         last_ts=None,
     )
     return {"status": "reset"}
+
+@app.post("/chaos/401", status_code=401)
+async def chaos_401():
+    sync_config()
+    
+    _stats["rejected_bad_signature"] += 1
+    return {"error" : "invalid_api_key"}
+
+@app.post("/chaos/500", status_code=500)
+async def chaos_500():
+    sync_config()
+    
+    return {"error" : "database_down"}
+
+@app.post("/chaos/429", status_code=429)
+async def chaos_429():
+    sync_config()
+    
+    return JSONResponse(
+        status_code=429,
+        content={"error" : "rate_limit_exceeded"},
+        headers={"Retry-After": "15"})
