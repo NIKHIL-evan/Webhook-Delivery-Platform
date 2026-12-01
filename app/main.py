@@ -1,14 +1,68 @@
-import asyncio
+import os
+import time
 import uuid
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Response
+from prometheus_client import (
+    CONTENT_TYPE_LATEST,
+    REGISTRY,
+    CollectorRegistry,
+    Counter,
+    Histogram,
+    generate_latest,
+    multiprocess,
+)
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from app.core.local_metrics import flush_forever
 from app.core.redis_client import redis_client
 from app.core.telemetry import request_trace_id
 from app.routers import endpoints, events, attempts, tenants, generate_key, observability
+
+HTTP_REQUESTS_TOTAL = Counter(
+    "http_requests_total",
+    "Total HTTP requests processed by FastAPI",
+    labelnames=["method", "path", "status"],
+)
+
+HTTP_REQUEST_DURATION_SECONDS = Histogram(
+    "http_request_duration_seconds",
+    "HTTP request latency in seconds",
+    labelnames=["method", "path", "status"],
+    buckets=(0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0),
+)
+
+
+class PrometheusMiddleware:
+    """Pure ASGI middleware recording HTTP request count and duration."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or scope.get("path") == "/metrics":
+            await self.app(scope, receive, send)
+            return
+
+        start_time = time.perf_counter()
+        status_code = 500
+
+        async def send_wrapper(message: Message) -> None:
+            nonlocal status_code
+            if message["type"] == "http.response.start":
+                status_code = message["status"]
+            await send(message)
+
+        try:
+            await self.app(scope, receive, send_wrapper)
+        finally:
+            duration = time.perf_counter() - start_time
+            route = scope.get("route")
+            path_label = route.path if route is not None and hasattr(route, "path") else "unmatched"
+            method = scope.get("method", "UNKNOWN")
+            status_label = str(status_code)
+            HTTP_REQUESTS_TOTAL.labels(method=method, path=path_label, status=status_label).inc()
+            HTTP_REQUEST_DURATION_SECONDS.labels(method=method, path=path_label, status=status_label).observe(duration)
 
 
 class TraceMiddleware:
@@ -61,18 +115,30 @@ async def lifespan(app: FastAPI):
         if "BUSYGROUP" not in str(e):
             raise
 
-    app.state.metrics_task = asyncio.create_task(flush_forever())
-
     yield
 
-    app.state.metrics_task.cancel()
+    if os.getenv("PROMETHEUS_MULTIPROC_DIR"):
+        multiprocess.mark_process_dead(os.getpid())
 
 
 app = FastAPI(lifespan=lifespan)
 app.add_middleware(TraceMiddleware)
+app.add_middleware(PrometheusMiddleware)
 app.include_router(endpoints.router)
 app.include_router(events.router)
 app.include_router(attempts.router)
 app.include_router(tenants.router)
 app.include_router(generate_key.router)
 app.include_router(observability.router)
+
+
+@app.get("/metrics", include_in_schema=False)
+async def metrics_endpoint() -> Response:
+    """Expose Prometheus metrics (aggregated across Uvicorn workers when multiprocess is enabled)."""
+    if os.getenv("PROMETHEUS_MULTIPROC_DIR"):
+        registry = CollectorRegistry()
+        multiprocess.MultiProcessCollector(registry)
+        data = generate_latest(registry)
+    else:
+        data = generate_latest(REGISTRY)
+    return Response(content=data, media_type=CONTENT_TYPE_LATEST)

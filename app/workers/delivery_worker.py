@@ -15,7 +15,6 @@ import orjson
 import structlog
 import uvloop
 
-from app.core.local_metrics import add, flush_forever, incr, observe_max
 from app.core.redis_client import redis_client
 
 from prometheus_client import start_http_server
@@ -47,11 +46,9 @@ BASE_BACKOFF_MS = 5000
 CIRCUIT_BREAKER_PENALTY_S = 30 
 local_circuit_breakers: dict[str, float] = {}
 
-def prepare_payload_and_signature(payload: dict, secret_key: str) -> tuple[bytes, str]:
-    """CPU-bound cryptographic and serialization work."""
-    payload_bytes = orjson.dumps(payload, option=orjson.OPT_SORT_KEYS)
-    signature_hex = hmac.new(secret_key.encode('utf-8'), payload_bytes, hashlib.sha256).hexdigest()
-    return payload_bytes, signature_hex
+def sign_payload(payload_bytes: bytes, secret_key: str) -> str:
+    """Compute HMAC-SHA256 signature over canonical payload bytes."""
+    return hmac.new(secret_key.encode("utf-8"), payload_bytes, hashlib.sha256).hexdigest()
 
 async def results_batcher_loop(results_queue: asyncio.Queue[dict]):
     """Consumes delivery results and batches them into a single Redis pipeline trip."""
@@ -104,18 +101,6 @@ async def results_batcher_loop(results_queue: asyncio.Queue[dict]):
                         pipe.xack(stream, "delivery_workers", *msg_ids)
                     
                 await pipe.execute()
-            
-            for data in batch:
-                incr("metrics:delivery_attempts")
-                add("metrics:queue_delay_total_ms", data["queue_delay_ms"])
-                incr("metrics:queue_delay_count")
-
-                if data["status_str"] == "success":
-                    incr("metrics:events_delivered_total")
-                else:
-                    incr("metrics:events_failed_total")
-
-                observe_max("metrics:queue_delay_max_ms", data["queue_delay_ms"])
                 
         except Exception as exc:  # noqa: BLE001
             base_logger.error("results_batcher_failed", error=str(exc))
@@ -137,8 +122,6 @@ async def worker_loop(worker_name: str):
     except Exception as e:
         if "BUSYGROUP" not in str(e):
             raise
-
-    metrics_task = asyncio.create_task(flush_forever()) 
 
     results_queue: asyncio.Queue[dict] = asyncio.Queue()
     batcher_task = asyncio.create_task(results_batcher_loop(results_queue))
@@ -246,7 +229,6 @@ async def worker_loop(worker_name: str):
                 await asyncio.wait(inflight, timeout=15.0)
             await results_queue.join()
             batcher_task.cancel()
-            metrics_task.cancel()
 
 
 async def process_message(message_id: str, fields: dict, stream_name: str, http_client: aiohttp.ClientSession, results_queue: asyncio.Queue):
@@ -255,15 +237,12 @@ async def process_message(message_id: str, fields: dict, stream_name: str, http_
         endpoint_id = fields["endpoint_id"]
         destination_url = fields["destination_url"]
         secret_key = fields["signing_secret"]
-        payload = orjson.loads(fields["payload"])
+        payload_bytes = fields["payload"].encode("utf-8")
         queued_at = float(fields.get("queued_at", time.time()))
         attempt_count = int(fields.get("attempt_count", "1"))
         queue_delay_ms = (time.time() - queued_at) * 1000
 
-        # Offload synchronous CPU work to a background thread to prevent event loop freezing
-        payload_bytes, signature_hex = await asyncio.to_thread(
-            prepare_payload_and_signature, payload, secret_key
-        )
+        signature_hex = sign_payload(payload_bytes, secret_key)
 
         custom_headers = {
             "X-Webhook-Signature": f"sha256={signature_hex}",

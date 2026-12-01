@@ -1,18 +1,16 @@
 import asyncio
-import json
 import time
 import uuid
 from typing import NamedTuple, Optional
 
+import orjson
 from cachetools import TTLCache
-from fastapi import APIRouter, Depends, HTTPException
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel
 from sqlalchemy import select
 
 from app.core.database import AsyncSessionLocal
 from app.core.dependencies import _apply_rate_limit, authenticate_tenant, rate_limited_error
-from app.core.local_metrics import add, incr
 from app.core.redis_scripts import ingest_event
 from app.core.telemetry import request_trace_id
 from app.models import Endpoint, Tenant
@@ -117,7 +115,7 @@ async def register_event(
         "endpoint_id": endpoint.id,
         "destination_url": endpoint.url,
         "signing_secret": tenant.signing_secret,
-        "payload": json.dumps(body.payload),
+        "payload": orjson.dumps(body.payload, option=orjson.OPT_SORT_KEYS).decode("utf-8"),
         "idempotency_key": body.idempotency_key or "",
         "trace_id": str(current_trace_id),
         "queued_at": str(time.time()),
@@ -138,24 +136,22 @@ async def register_event(
         raise rate_limited_error(event_id)   # for 'limited', the value is wait_ms
 
     if status == "duplicate":
-        return JSONResponse(
-            content={
+        return Response(
+            content=orjson.dumps({
                 "event_id": event_id,
                 "endpoint_id": endpoint.id,
                 "status": "queued",
                 "message": "Idempotent return",
-            },
+            }),
+            media_type="application/json",
             status_code=202,
         )
 
-    # 4. Metrics (in memory) and response
     api_latency = (time.perf_counter() - start_time) * 1000
-    incr("metrics:events_created")
-    add("metrics:api_latency_total_ms", api_latency)
-    incr("metrics:api_request_count")
 
-    response = JSONResponse(
-        content={"event_id": event_id, "endpoint_id": endpoint.id, "status": "queued"},
+    response = Response(
+        content=orjson.dumps({"event_id": event_id, "endpoint_id": endpoint.id, "status": "queued"}),
+        media_type="application/json",
         status_code=202,
     )
     response.headers["X-Route-Time"] = f"{api_latency:.2f}"

@@ -44,3 +44,9 @@ REDIS_DEFERRED_ZSET_SIZE = Gauge(
     "redis_deferred_zset_size",
     "Current number of webhooks parked in the deferred ZSET",
 )
+
+REDIS_CONSUMER_GROUP_PENDING = Gauge(
+    "redis_consumer_group_pending",
+    "Number of pending unacknowledged messages in Redis Stream consumer groups",
+    labelnames=["stream", "group"],
+)
