@@ -1,0 +1,416 @@
+{
+  "meta": {
+    "timestamp_utc": "2026-12-04T16:24:37.073006+00:00",
+    "start": 1796401404.0,
+    "end": 1796401477.0,
+    "duration_s": 73.0,
+    "step": "5s",
+    "note": "api=8, workers=4, mocks=4, rps=5000, duration=60s, mode=open",
+    "prometheus_url": "http://localhost:9090"
+  },
+  "k6": {
+    "total_requests": 299458,
+    "actual_rps": 4981.119004108726,
+    "iterations": 299447,
+    "dropped_iterations": 551,
+    "error_rate_pct": 0.0,
+    "failed_requests": 0,
+    "latency_ms": {
+      "avg": 48.818579358804406,
+      "med": 17.1595425,
+      "p90": 142.65017039999998,
+      "p95": 186.15667014999977,
+      "p99": 281.37444086999994,
+      "max": 968.442168
+    }
+  },
+  "prometheus": {
+    "api_rps_by_status": {
+      "section": "API Ingestion",
+      "key": "api_rps_by_status",
+      "unit": "req/s",
+      "query": "sum by (status) (rate(http_requests_total[15s]))",
+      "series": {
+        "status=200": {
+          "samples": 15,
+          "min": 0.0,
+          "avg": 0.0,
+          "max": 0.0,
+          "end": 0.0
+        },
+        "status=202": {
+          "samples": 15,
+          "min": 0.0,
+          "avg": 3968.281521777778,
+          "max": 5008.8,
+          "end": 1734.7
+        }
+      }
+    },
+    "api_latency_p95_s": {
+      "section": "API Ingestion",
+      "key": "api_latency_p95_s",
+      "unit": "s",
+      "query": "histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket[15s])))",
+      "series": {
+        "total": {
+          "samples": 14,
+          "min": 0.007972338204592897,
+          "avg": 0.08699276138199553,
+          "max": 0.1948959474260678,
+          "end": 0.08708565459610024
+        }
+      }
+    },
+    "api_latency_p99_s": {
+      "section": "API Ingestion",
+      "key": "api_latency_p99_s",
+      "unit": "s",
+      "query": "histogram_quantile(0.99, sum by (le) (rate(http_request_duration_seconds_bucket[15s])))",
+      "series": {
+        "total": {
+          "samples": 14,
+          "min": 0.021770637898686586,
+          "avg": 0.16885189277363935,
+          "max": 0.2460766703176341,
+          "end": 0.16633279742765258
+        }
+      }
+    },
+    "delivery_rps_by_status": {
+      "section": "Delivery Workers",
+      "key": "delivery_rps_by_status",
+      "unit": "req/s",
+      "query": "sum by (status) (rate(webhook_deliveries_total[15s]))",
+      "series": {
+        "status=2xx": {
+          "samples": 15,
+          "min": 0.0,
+          "avg": 3896.6253048888893,
+          "max": 5066.5,
+          "end": 1387.1000000000001
+        }
+      }
+    },
+    "delivery_latency_p50_s": {
+      "section": "Delivery Workers",
+      "key": "delivery_latency_p50_s",
+      "unit": "s",
+      "query": "histogram_quantile(0.50, sum by (le) (rate(webhook_delivery_duration_seconds_bucket[15s])))",
+      "series": {
+        "total": {
+          "samples": 14,
+          "min": 0.0026621607237892497,
+          "avg": 0.007155944043442215,
+          "max": 0.020376331219337084,
+          "end": 0.007464352501168771
+        }
+      }
+    },
+    "delivery_latency_p95_s": {
+      "section": "Delivery Workers",
+      "key": "delivery_latency_p95_s",
+      "unit": "s",
+      "query": "histogram_quantile(0.95, sum by (le) (rate(webhook_delivery_duration_seconds_bucket[15s])))",
+      "series": {
+        "total": {
+          "samples": 14,
+          "min": 0.006386236668359573,
+          "avg": 0.07978501643716618,
+          "max": 0.3116807610993659,
+          "end": 0.03798688616071429
+        }
+      }
+    },
+    "delivery_latency_p99_s": {
+      "section": "Delivery Workers",
+      "key": "delivery_latency_p99_s",
+      "unit": "s",
+      "query": "histogram_quantile(0.99, sum by (le) (rate(webhook_delivery_duration_seconds_bucket[15s])))",
+      "series": {
+        "total": {
+          "samples": 14,
+          "min": 0.020030902777777866,
+          "avg": 0.2197403651948848,
+          "max": 0.8419160305343489,
+          "end": 0.0753653061224487
+        }
+      }
+    },
+    "worker_in_flight_requests": {
+      "section": "Delivery Workers",
+      "key": "worker_in_flight_requests",
+      "unit": "count",
+      "query": "sum(worker_in_flight_requests)",
+      "series": {
+        "total": {
+          "samples": 15,
+          "min": 0.0,
+          "avg": 22.266666666666666,
+          "max": 89.0,
+          "end": 0.0
+        }
+      }
+    },
+    "worker_open_circuit_breakers": {
+      "section": "Delivery Workers",
+      "key": "worker_open_circuit_breakers",
+      "unit": "count",
+      "query": "sum(worker_open_circuit_breakers)",
+      "series": {
+        "total": {
+          "samples": 15,
+          "min": 0.0,
+          "avg": 0.0,
+          "max": 0.0,
+          "end": 0.0
+        }
+      }
+    },
+    "webhook_dlq_rps_by_reason": {
+      "section": "Delivery Workers",
+      "key": "webhook_dlq_rps_by_reason",
+      "unit": "msg/s",
+      "query": "sum by (reason) (rate(webhook_dlq_total[15s]))",
+      "series": {}
+    },
+    "redis_cpu_pct": {
+      "section": "Redis Engine & Queues",
+      "key": "redis_cpu_pct",
+      "unit": "%",
+      "query": "(rate(redis_cpu_user_seconds_total[15s]) + rate(redis_cpu_sys_seconds_total[15s])) * 100",
+      "series": {
+        "instance=redis_exporter:9121, job=redis_exporter": {
+          "samples": 15,
+          "min": 0.3326599999999758,
+          "avg": 34.560205093678285,
+          "max": 47.02261999999998,
+          "end": 30.79211000000008
+        }
+      }
+    },
+    "redis_commands_per_sec": {
+      "section": "Redis Engine & Queues",
+      "key": "redis_commands_per_sec",
+      "unit": "ops/s",
+      "query": "rate(redis_commands_processed_total[15s])",
+      "series": {
+        "instance=redis_exporter:9121, job=redis_exporter": {
+          "samples": 15,
+          "min": 40.400000000000006,
+          "avg": 40958.8092143105,
+          "max": 57296.3,
+          "end": 27212.0
+        }
+      }
+    },
+    "redis_connected_clients": {
+      "section": "Redis Engine & Queues",
+      "key": "redis_connected_clients",
+      "unit": "count",
+      "query": "redis_connected_clients",
+      "series": {
+        "instance=redis_exporter:9121, job=redis_exporter": {
+          "samples": 15,
+          "min": 17.0,
+          "avg": 795.8,
+          "max": 967.0,
+          "end": 967.0
+        }
+      }
+    },
+    "redis_blocked_clients": {
+      "section": "Redis Engine & Queues",
+      "key": "redis_blocked_clients",
+      "unit": "count",
+      "query": "redis_blocked_clients",
+      "series": {
+        "instance=redis_exporter:9121, job=redis_exporter": {
+          "samples": 15,
+          "min": 0.0,
+          "avg": 1.6666666666666667,
+          "max": 6.0,
+          "end": 4.0
+        }
+      }
+    },
+    "redis_stream_length": {
+      "section": "Redis Engine & Queues",
+      "key": "redis_stream_length",
+      "unit": "msgs",
+      "query": "redis_stream_length",
+      "series": {
+        "instance=host.docker.internal:9101, job=redis_collector, stream=webhook_dlq": {
+          "samples": 14,
+          "min": 0.0,
+          "avg": 0.0,
+          "max": 0.0,
+          "end": 0.0
+        },
+        "instance=host.docker.internal:9101, job=redis_collector, stream=webhook_events": {
+          "samples": 14,
+          "min": 17647.0,
+          "avg": 173612.85714285713,
+          "max": 299447.0,
+          "end": 299447.0
+        },
+        "instance=host.docker.internal:9101, job=redis_collector, stream=webhook_retry": {
+          "samples": 14,
+          "min": 0.0,
+          "avg": 1.7142857142857142,
+          "max": 2.0,
+          "end": 2.0
+        }
+      }
+    },
+    "redis_consumer_group_pending": {
+      "section": "Redis Engine & Queues",
+      "key": "redis_consumer_group_pending",
+      "unit": "msgs",
+      "query": "redis_consumer_group_pending",
+      "series": {
+        "group=delivery_workers, instance=host.docker.internal:9101, job=redis_collector, stream=webhook_events": {
+          "samples": 14,
+          "min": 0.0,
+          "avg": 80.78571428571429,
+          "max": 284.0,
+          "end": 0.0
+        },
+        "group=ingestion_workers, instance=host.docker.internal:9101, job=redis_collector, stream=webhook_events": {
+          "samples": 14,
+          "min": 500.0,
+          "avg": 964.2857142857143,
+          "max": 1000.0,
+          "end": 1000.0
+        },
+        "group=results_ingestion_workers, instance=host.docker.internal:9101, job=redis_collector, stream=webhook_results": {
+          "samples": 14,
+          "min": 0.0,
+          "avg": 428.57142857142856,
+          "max": 500.0,
+          "end": 500.0
+        }
+      }
+    },
+    "host_cpu_total_pct": {
+      "section": "Host Resources",
+      "key": "host_cpu_total_pct",
+      "unit": "%",
+      "query": "100 - (avg by (instance) (rate(node_cpu_seconds_total{mode=\"idle\"}[15s])) * 100)",
+      "series": {
+        "instance=host.docker.internal:9102": {
+          "samples": 15,
+          "min": 4.900000000002365,
+          "avg": 76.39583333333303,
+          "max": 98.58750000000327,
+          "end": 36.768749999996544
+        }
+      }
+    },
+    "host_cpu_user_pct": {
+      "section": "Host Resources",
+      "key": "host_cpu_user_pct",
+      "unit": "%",
+      "query": "avg by (instance) (rate(node_cpu_seconds_total{mode=\"user\"}[15s])) * 100",
+      "series": {
+        "instance=host.docker.internal:9102": {
+          "samples": 15,
+          "min": 3.362500000000353,
+          "avg": 58.62499999999999,
+          "max": 77.02499999999979,
+          "end": 22.39375000000024
+        }
+      }
+    },
+    "host_cpu_system_pct": {
+      "section": "Host Resources",
+      "key": "host_cpu_system_pct",
+      "unit": "%",
+      "query": "avg by (instance) (rate(node_cpu_seconds_total{mode=\"system\"}[15s])) * 100",
+      "series": {
+        "instance=host.docker.internal:9102": {
+          "samples": 15,
+          "min": 1.4374999999999007,
+          "avg": 13.05291666666667,
+          "max": 15.91875000000016,
+          "end": 7.793750000000106
+        }
+      }
+    },
+    "host_cpu_iowait_pct": {
+      "section": "Host Resources",
+      "key": "host_cpu_iowait_pct",
+      "unit": "%",
+      "query": "avg by (instance) (rate(node_cpu_seconds_total{mode=\"iowait\"}[15s])) * 100",
+      "series": {
+        "instance=host.docker.internal:9102": {
+          "samples": 15,
+          "min": 0.10000000000000009,
+          "avg": 0.7508333333333332,
+          "max": 5.868750000000002,
+          "end": 5.868750000000002
+        }
+      }
+    },
+    "host_used_ram_bytes": {
+      "section": "Host Resources",
+      "key": "host_used_ram_bytes",
+      "unit": "bytes",
+      "query": "node_memory_MemTotal_bytes - node_memory_MemAvailable_bytes",
+      "series": {
+        "instance=host.docker.internal:9102, job=node_exporter": {
+          "samples": 15,
+          "min": 6148866048.0,
+          "avg": 7453395899.733334,
+          "max": 7743574016.0,
+          "end": 7361531904.0
+        }
+      }
+    },
+    "host_tcp_established": {
+      "section": "Host Resources",
+      "key": "host_tcp_established",
+      "unit": "sockets",
+      "query": "node_netstat_Tcp_CurrEstab",
+      "series": {
+        "instance=host.docker.internal:9102, job=node_exporter": {
+          "samples": 15,
+          "min": 14.0,
+          "avg": 5557.866666666667,
+          "max": 9116.0,
+          "end": 2962.0
+        }
+      }
+    },
+    "host_tcp_time_wait": {
+      "section": "Host Resources",
+      "key": "host_tcp_time_wait",
+      "unit": "sockets",
+      "query": "node_sockstat_TCP_tw",
+      "series": {
+        "instance=host.docker.internal:9102, job=node_exporter": {
+          "samples": 15,
+          "min": 1153.0,
+          "avg": 1370.8,
+          "max": 1672.0,
+          "end": 1672.0
+        }
+      }
+    },
+    "host_allocated_fds": {
+      "section": "Host Resources",
+      "key": "host_allocated_fds",
+      "unit": "fds",
+      "query": "node_filefd_allocated",
+      "series": {
+        "instance=host.docker.internal:9102, job=node_exporter": {
+          "samples": 15,
+          "min": 20058.0,
+          "avg": 28194.133333333335,
+          "max": 32281.0,
+          "end": 26226.0
+        }
+      }
+    }
+  }
+}
